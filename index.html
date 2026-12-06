@@ -155,6 +155,7 @@ const TOPICS = {
 const params = new URLSearchParams(location.search);
 const TEST = params.get("test") === "1";            // ?test=1 : nothing is sent, data shown on screen
 const forced = params.get("c");                      // ?c=prompt or ?c=plain : choose the version (pilots, demo)
+const SRC = (params.get("src") || "direct").replace(/[^a-z0-9_-]/gi, "").slice(0, 20); // ?src=reddit : where the person came from
 const pid = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random()).slice(0, 8);
 const condition = (forced === "prompt" || forced === "plain") ? forced : (Math.random() < 0.5 ? "prompt" : "plain");
 const S = {
@@ -210,7 +211,7 @@ function scale(onPick, low, high) {
 
 /* ============ SENDING ============ */
 function send(kind, data) {
-  const payload = { kind, version: STUDY_VERSION, pid: S.pid, condition: S.condition, sent: new Date().toISOString(), ...data };
+  const payload = { kind, version: STUDY_VERSION, pid: S.pid, condition: S.condition, src: SRC, sent: new Date().toISOString(), ...data };
   debugLog.push(payload);
   if (TEST || !ENDPOINT) { renderDebug(); return Promise.resolve(); }
   const body = JSON.stringify(payload);

@@ -1,0 +1,431 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Comment Study</title>
+<style>
+:root{
+  --bg:#f6f6f4; --card:#ffffff; --ink:#1d1d1f; --muted:#6b6b70; --line:#e3e3df;
+  --accent:#2f5fd0; --accent-ink:#ffffff; --soft:#eef2fb; --warn:#fff6e5; --warn-line:#f0c46b;
+  --radius:12px;
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#141416; --card:#1e1e21; --ink:#f2f2f3; --muted:#a2a2a8; --line:#323236;
+    --accent:#7a9cff; --accent-ink:#0d0d10; --soft:#22283a; --warn:#2c2618; --warn-line:#8a6a26; }
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:640px;margin:0 auto;padding:24px 16px 64px}
+h1{font-size:1.5rem;line-height:1.25;margin:0 0 12px}
+h2{font-size:1.15rem;margin:0 0 10px}
+p{margin:0 0 12px}
+.muted{color:var(--muted)}
+.small{font-size:.9rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:20px;margin:0 0 16px}
+.progress{font-size:.85rem;color:var(--muted);margin:0 0 10px}
+button{font:inherit;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:10px 18px;cursor:pointer}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
+button:disabled{opacity:.45;cursor:not-allowed}
+.row{display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end;margin-top:14px}
+.choice{display:block;width:100%;text-align:left;border-radius:10px;margin:0 0 8px;padding:12px 14px}
+.choice[aria-pressed="true"]{border-color:var(--accent);background:var(--soft);font-weight:600}
+.scale{display:flex;gap:6px;flex-wrap:wrap}
+.scale button{min-width:44px;padding:8px 0;flex:1}
+.scale button[aria-pressed="true"]{border-color:var(--accent);background:var(--soft);font-weight:700}
+.scale-labels{display:flex;justify-content:space-between;font-size:.8rem;color:var(--muted);margin-top:4px}
+label{display:block;font-weight:600;margin:16px 0 8px}
+select,input[type=text],textarea{width:100%;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+textarea{min-height:110px;resize:vertical}
+.video{aspect-ratio:16/9;border-radius:10px;background:linear-gradient(135deg,#2b2b30,#45454c);display:flex;align-items:flex-end;padding:14px;color:#fff;margin:0 0 14px}
+.video span{background:rgba(0,0,0,.45);padding:4px 10px;border-radius:6px;font-size:.9rem}
+.comment{display:flex;gap:12px}
+.avatar{flex:0 0 36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;color:#fff;font-size:.85rem}
+.comment .who{font-weight:600;font-size:.9rem}
+.comment .text{white-space:pre-wrap;word-break:break-word}
+.comment.mine{margin-top:14px;padding-left:24px}
+.reply-box{margin-top:14px;padding-left:48px}
+.note{font-size:.85rem;color:var(--muted);margin-top:6px}
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px;z-index:10}
+.dialog{background:var(--card);border-radius:14px;max-width:460px;width:100%;padding:22px;border:1px solid var(--line)}
+.point{background:var(--soft);border-radius:10px;padding:10px 12px;margin:10px 0 4px}
+.hidden{display:none!important}
+.debug{font:12px/1.4 ui-monospace,Menlo,monospace;white-space:pre-wrap;background:var(--warn);border:1px solid var(--warn-line);border-radius:10px;padding:10px;margin-top:20px;max-height:260px;overflow:auto}
+</style>
+</head>
+<body>
+<main id="app" aria-live="polite"></main>
+<div id="overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="dlg-title">
+  <div class="dialog">
+    <h2 id="dlg-title"></h2>
+    <div id="dlg-body"></div>
+    <div class="row">
+      <button id="dlg-edit">Edit</button>
+      <button id="dlg-post" class="primary">Post</button>
+    </div>
+  </div>
+</div>
+<script>
+"use strict";
+/* ============ SETTINGS ============ */
+// Paste the Google Apps Script web app URL between the quotes (see SETUP.md).
+const ENDPOINT = "https://script.google.com/macros/s/AKfycbxo04-0rUsowD4fXizVUzkS7gfX51qajYH4q-826NOr_3EsYwhgyAWEhbgGElBi3GAU/exec";
+const COMMENTS_PER_PERSON = 3;
+const STUDY_VERSION = "2026-12-07";
+
+/* ============ COMMENTS ============
+   Real YouTube comments (anonymised). "point" is a short, neutral summary
+   shown in the prompt. "for" = the side of the participant who sees it. */
+const TOPICS = {
+  ev: {
+    label: "Electric cars",
+    video: "A video about electric cars",
+    sides: {
+      pro: "I'm in favour of electric cars",
+      sceptic: "I'm sceptical of electric cars"
+    },
+    comments: {
+      pro: [ // written by EV sceptics, shown to people in favour of EVs
+        {id:"S1", text:"Just point and laugh at them, who buy them and fell for the lies. At one point, they call as idiots. Who's the idiot now?😂😂", point:"People who bought electric cars were fooled."},
+        {id:"S6", text:"These are the sheep. They're the same people who call us 'conspiracy theorists' because we call out the government's bullshit.", point:"Electric car buyers just do what the government tells them."},
+        {id:"S8", text:"EV’s are an ecological desaster, a nightmare when traveling and way foo expensive. Just another scam by the bizarre climate cult.", point:"Electric cars are bad for the environment, impractical and too expensive."},
+        {id:"S9", text:"And yet the sheep are still duped into buying them 😂", point:"People buy electric cars because they have been tricked."},
+        {id:"S11", text:"If you're stupid/gullible enough to buy an EV in order 'to save the planet' well......good luck to you in life, you're going to need it.", point:"Buying an electric car does not really help the planet."}
+      ],
+      sceptic: [ // written by EV supporters, shown to EV sceptics
+        {id:"P2", text:"Because EVs are new. Everyone likes to dump on new tech. Luddite disease.", point:"People criticise electric cars only because they are new."},
+        {id:"P5", text:"Because the dinosaurs want to ride their living room around town, while texting and burning the planet. That's why.", point:"Petrol car drivers are harming the planet."},
+        {id:"P7", text:"Ex petrol head here,been driving a LR model 3 for the last 3 years,and could never imagine driving a old tech dirty expensive to run and maintain petrol or diesel car,it’s such a no brainer ,I just can’t understand the ignorant people who are so aggressively anti EV?", point:"Once you have driven an electric car, petrol cars make no sense."},
+        {id:"P8", text:"I've no doubt that hatred for EVs is tied up with climate change denial. I can guarantee that any anti EV troll is also a climate change denier.", point:"People who dislike electric cars also deny climate change."},
+        {id:"P9", text:"The fossil fools are relentless in spreading their petrolganda far and wide. And there is always a horde of pe'trolls ready and willing to swallow it hook, line, and sinker.", point:"Critics of electric cars spread and believe misleading claims."}
+      ]
+    }
+  },
+  climate: {
+    label: "Climate change",
+    video: "A video about climate change",
+    sides: {
+      pro: "Climate change is a serious problem that needs action",
+      sceptic: "I'm sceptical of how climate change is presented"
+    },
+    comments: {
+      pro: [ // written by sceptics, shown to people who want climate action
+        {id:"C2", text:"Most of these alarmist can even clean up their own bedroom much less clean up the world.", point:"Climate activists should sort out their own lives before trying to fix the world."},
+        {id:"C3", text:"The climate hysteria was a way for leftists to grab more control.", point:"Worry about climate change is a political power grab."},
+        {id:"C5", text:"For decades since the 1970s climate change has been a total scam to flease sheep.", point:"Climate change has been exaggerated for decades to make money."},
+        {id:"C9", text:"A person who uses traceable facts, not like alarmists who don’t know what a fact is..", point:"Climate activists do not rely on facts."},
+        {id:"C10", text:"Activists get together and say...\"what are we going to panic about today?\"  It's how they get grants and gov money.", point:"Climate activists exaggerate problems to get funding."}
+      ],
+      sceptic: [ // written by climate-action supporters, shown to sceptics
+        {id:"D1", text:"The deniers are now at step 9 of the Narcissist's Prayer; \"Yes it's real but it's not so bad.\" Next one: \"Yes, it's bad, but it's not our (\"fossil fuels\") fault!\"", point:"Climate sceptics keep changing their argument instead of admitting they were wrong."},
+        {id:"D2", text:"Heatwaves throughout the world, historic high temperatures, unprecedented scale of wildfires, typhoons tornadoes and floods. But still there is a group of people living in denial. Absolutely pathetic. 😔", point:"Extreme weather around the world shows climate change is real."},
+        {id:"D3", text:"My favourite is when sceptics say, \"We didn't all die in the 80s when the ozone layer was supposed to be destroyed\". 🤦", point:"Climate sceptics use a bad argument about the ozone layer."},
+        {id:"D4", text:"It cracks me up when paleoclimate deniers call people climate deniers.", point:"Climate sceptics accuse others of what they do themselves."},
+        {id:"D5", text:"Notice the global warming deniers suddenly becoming very concerned about excess gas! Tribal parrots can't comprehend that Man causes many environmental problems at once. It's always \"See, look what THEY'RE doing!\"", point:"Climate sceptics only care about environmental problems when it suits their side."}
+      ]
+    }
+  },
+  trump: {
+    label: "Donald Trump",
+    video: "A video about Donald Trump",
+    sides: {
+      pro: "I mostly support Donald Trump",
+      sceptic: "I mostly oppose Donald Trump"
+    },
+    comments: {
+      pro: [ // written by Trump opponents, shown to Trump supporters
+        {id:"T1", text:"MAGA is more afraid of Spanish than fascism. That says it all. Shame on every MAGA voter.", point:"Trump supporters worry about the wrong things."},
+        {id:"T2", text:"This is who magabillies voted for! Too bad the rest of the world has to suffer his stupidity! 🤬🗑", point:"Trump's decisions hurt the rest of the world."},
+        {id:"T4", text:"And yet the cult still can’t see it!", point:"Trump supporters ignore obvious problems."},
+        {id:"T5", text:"It is all so sad and disgusting but the most sad and disgusting is that the republicans will continue to support him..", point:"Republicans will keep supporting Trump whatever he does."},
+        {id:"T7", text:"This is so deranged.  Whats worse is his behavior does nothing to stop his followers from worshipping him.", point:"His supporters forgive behaviour they should not accept."}
+      ],
+      sceptic: [ // written by Trump supporters, shown to Trump opponents
+        {id:"L1", text:"Conservatives are EDUCATED   Liberals are INDOCTRINATED   Huge difference!", point:"People on the left only repeat what they have been taught."},
+        {id:"L2", text:"Trump 2024 ❤❤❤❤ give us back our country. Let those crazy lefties and socialist this time really move out of our country. Bye", point:"The left has taken the country in the wrong direction."},
+        {id:"L3", text:"This is a sad day for America ! DEMs hate America ! And now this !  They will try to impeach again…no doubt !", point:"Democrats are working against the country."},
+        {id:"L4", text:"THE SOCIALIST DEMOCRATS ARE REALLY TWEAKING ON THIS ACTION 😮  !!!", point:"Democrats are overreacting to Trump's decision."},
+        {id:"L5", text:"the dems keep saying trump is a threat to democracy and yet you never hear them chant USA USA USA, sing the anthem or even pledge allegiance.", point:"Democrats call Trump a threat but are not patriotic themselves."}
+      ]
+    }
+  }
+};
+
+/* ============ STATE ============ */
+const params = new URLSearchParams(location.search);
+const TEST = params.get("test") === "1";            // ?test=1 : nothing is sent, data shown on screen
+const forced = params.get("c");                      // ?c=prompt or ?c=plain : choose the version (pilots, demo)
+const pid = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random()).slice(0, 8);
+const condition = (forced === "prompt" || forced === "plain") ? forced : (Math.random() < 0.5 ? "prompt" : "plain");
+const S = {
+  pid, condition, started: new Date().toISOString(),
+  topic: null, side: null, strength: null,
+  queue: [], index: 0, replies: [],
+  end: {}
+};
+const app = document.getElementById("app");
+const debugLog = [];
+
+/* ============ HELPERS ============ */
+function el(tag, attrs = {}, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") n.className = v;
+    else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+    else n.setAttribute(k, v);
+  }
+  for (const k of kids.flat()) if (k != null) n.append(k.nodeType ? k : document.createTextNode(String(k)));
+  return n;
+}
+function screen(...kids) { app.replaceChildren(...kids); window.scrollTo(0, 0); }
+function shuffle(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+function words(t) { return (t.trim().match(/\S+/g) || []).length; }
+const colors = ["#c2554b", "#3d8a6b", "#6c5bbf", "#b07a2a", "#2f7ca8"];
+function avatar(seed, label) {
+  const c = colors[seed.split("").reduce((s, ch) => s + ch.charCodeAt(0), 0) % colors.length];
+  const a = el("div", { class: "avatar", "aria-hidden": "true" }, label);
+  a.style.background = c; return a;
+}
+function choiceGroup(options, onPick) {
+  const wrap = el("div");
+  options.forEach(([value, text]) => {
+    const b = el("button", { class: "choice", type: "button", "aria-pressed": "false" }, text);
+    b.addEventListener("click", () => {
+      wrap.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", "false"));
+      b.setAttribute("aria-pressed", "true"); onPick(value);
+    });
+    wrap.append(b);
+  });
+  return wrap;
+}
+function scale(onPick, low, high) {
+  const s = el("div", { class: "scale" });
+  for (let i = 1; i <= 5; i++) {
+    const b = el("button", { type: "button", "aria-pressed": "false" }, String(i));
+    b.addEventListener("click", () => { s.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", "false")); b.setAttribute("aria-pressed", "true"); onPick(i); });
+    s.append(b);
+  }
+  return el("div", {}, s, el("div", { class: "scale-labels" }, el("span", {}, low), el("span", {}, high)));
+}
+
+/* ============ SENDING ============ */
+function send(kind, data) {
+  const payload = { kind, version: STUDY_VERSION, pid: S.pid, condition: S.condition, sent: new Date().toISOString(), ...data };
+  debugLog.push(payload);
+  if (TEST || !ENDPOINT) { renderDebug(); return Promise.resolve(); }
+  const body = JSON.stringify(payload);
+  const attempt = () => fetch(ENDPOINT, { method: "POST", mode: "no-cors", body });
+  return attempt().catch(() => new Promise(r => setTimeout(r, 1500)).then(attempt)).catch(() => {});
+}
+function renderDebug() {
+  if (!(TEST || !ENDPOINT)) return;
+  let d = document.getElementById("debug");
+  if (!d) { d = el("div", { id: "debug", class: "debug" }); document.body.append(d); }
+  d.textContent = (ENDPOINT ? "TEST MODE: nothing is sent.\n" : "No ENDPOINT set: nothing is sent.\n") + JSON.stringify(debugLog, null, 1);
+}
+
+/* ============ SCREENS ============ */
+function consent() {
+  let ok18 = false;
+  const go = el("button", { class: "primary", type: "button", disabled: "" }, "I agree, start");
+  const box = el("input", { type: "checkbox", id: "age" });
+  box.addEventListener("change", () => { ok18 = box.checked; ok18 ? go.removeAttribute("disabled") : go.setAttribute("disabled", ""); });
+  go.addEventListener("click", () => { send("start", { ua_mobile: matchMedia("(max-width: 700px)").matches }); pickTopic(); });
+  screen(
+    el("h1", {}, "How do people reply to comments online?"),
+    el("div", { class: "card" },
+      el("p", {}, "This is a short study for a university course in communication. It takes about 5 minutes."),
+      el("p", {}, "You will read a few real comments from YouTube about a topic you choose and write a reply to each, as you would online. Some comments are rude. Nothing you write is posted anywhere."),
+      el("p", {}, "Taking part is voluntary and anonymous. No names, e-mail addresses or account details are collected. Your replies and answers are stored for the study and may be quoted without any way to identify you. You can stop at any time by closing the page; replies you already sent are kept."),
+      el("p", {}, "At the end you will get a short explanation of what the study is about."),
+      el("p", { class: "small muted" }, "If you have questions, ask the person who sent you the link.")
+    ),
+    el("div", { class: "card" },
+      el("label", { for: "age", style: "display:flex;gap:10px;align-items:flex-start;font-weight:400;margin:0" }, box, "I am 18 or older, I have read the text above, and I agree to take part."),
+      el("div", { class: "row" }, go)
+    )
+  );
+}
+
+function pickTopic() {
+  const next = el("button", { class: "primary", type: "button", disabled: "" }, "Continue");
+  const sideWrap = el("div", {});
+  const strengthWrap = el("div", { class: "hidden" });
+  const check = () => (S.topic && S.side && S.strength) ? next.removeAttribute("disabled") : next.setAttribute("disabled", "");
+  const topics = choiceGroup(Object.entries(TOPICS).map(([k, t]) => [k, t.label]), v => {
+    S.topic = v; S.side = null; S.strength = null;
+    const t = TOPICS[v];
+    sideWrap.replaceChildren(
+      el("label", {}, "Which is closer to your view?"),
+      choiceGroup([["pro", t.sides.pro], ["sceptic", t.sides.sceptic]], s => { S.side = s; strengthWrap.classList.remove("hidden"); check(); })
+    );
+    strengthWrap.replaceChildren(
+      el("label", {}, "How strongly do you feel about this topic?"),
+      scale(n => { S.strength = n; check(); }, "Not strongly", "Very strongly")
+    );
+    strengthWrap.classList.add("hidden"); check();
+  });
+  next.addEventListener("click", () => {
+    S.queue = shuffle(TOPICS[S.topic].comments[S.side]).slice(0, COMMENTS_PER_PERSON);
+    send("topic", { topic: S.topic, side: S.side, strength: S.strength });
+    showComment();
+  });
+  screen(
+    el("p", { class: "progress" }, "Step 1 of 3"),
+    el("h1", {}, "Pick a topic"),
+    el("div", { class: "card" },
+      el("p", {}, "Choose the topic you have the clearest opinion on."),
+      topics, sideWrap, strengthWrap,
+      el("div", { class: "row" }, next)
+    )
+  );
+}
+
+function showComment() {
+  const c = S.queue[S.index];
+  const t = TOPICS[S.topic];
+  const shown = performance.now();
+  let firstPostAt = null, firstDraft = null, promptShown = false, choice = null, editsAfter = 0;
+  const ta = el("textarea", { id: "reply", placeholder: "Write your reply…", "aria-label": "Your reply", maxlength: "2000" });
+  const post = el("button", { class: "primary", type: "button", disabled: "" }, "Post");
+  ta.addEventListener("input", () => { ta.value.trim() ? post.removeAttribute("disabled") : post.setAttribute("disabled", ""); if (firstPostAt !== null) editsAfter++; });
+  post.addEventListener("click", () => {
+    if (firstPostAt === null) {
+      firstPostAt = performance.now(); firstDraft = ta.value; promptShown = true;
+      openDialog(c, {
+        onEdit: () => { choice = "edit"; ta.focus(); },
+        onPost: () => { choice = "post"; finish(); }
+      });
+    } else finish();
+  });
+  function finish() {
+    const finalText = ta.value;
+    const rec = {
+      n: S.index + 1, comment_id: c.id, topic: S.topic, side: S.side,
+      first_draft: firstDraft, final_reply: finalText,
+      choice_at_prompt: choice, changed: finalText.trim() !== (firstDraft || "").trim(),
+      words_first: words(firstDraft || ""), words_final: words(finalText),
+      secs_to_first_post: Math.round((firstPostAt - shown) / 100) / 10,
+      secs_total: Math.round((performance.now() - shown) / 100) / 10,
+      keystrokes_after_prompt: editsAfter
+    };
+    S.replies.push(rec); send("reply", rec);
+    posted(c, finalText);
+  }
+  screen(
+    el("p", { class: "progress" }, `Step 2 of 3 · Comment ${S.index + 1} of ${S.queue.length}`),
+    el("div", { class: "card" },
+      el("div", { class: "video" }, el("span", {}, t.video)),
+      el("div", { class: "comment" },
+        avatar(c.id, "?"),
+        el("div", {}, el("div", { class: "who" }, "A commenter"), el("div", { class: "text" }, c.text))
+      ),
+      el("div", { class: "reply-box" }, ta,
+        el("div", { class: "note" }, "Reply as you would if you saw this online."),
+        el("div", { class: "row" }, post))
+    )
+  );
+  ta.focus({ preventScroll: true });
+}
+
+function openDialog(c, { onEdit, onPost }) {
+  const ov = document.getElementById("overlay");
+  const title = document.getElementById("dlg-title");
+  const body = document.getElementById("dlg-body");
+  if (S.condition === "prompt") {
+    title.textContent = "You're replying to one person";
+    body.replaceChildren(
+      el("p", {}, "Their point, in short:"),
+      el("div", { class: "point" }, c.point),
+      el("p", { style: "margin-top:12px" }, "Does your reply answer their point?")
+    );
+  } else {
+    title.textContent = "Post your reply?";
+    body.replaceChildren(el("p", {}, "You can still edit it before it is posted."));
+  }
+  const editB = document.getElementById("dlg-edit"), postB = document.getElementById("dlg-post");
+  const close = () => { ov.classList.add("hidden"); editB.onclick = postB.onclick = null; };
+  editB.onclick = () => { close(); onEdit(); };
+  postB.onclick = () => { close(); onPost(); };
+  ov.classList.remove("hidden"); postB.focus();
+}
+
+function posted(c, text) {
+  const next = el("button", { class: "primary", type: "button" }, S.index + 1 < S.queue.length ? "Next comment" : "Continue");
+  next.addEventListener("click", () => { S.index++; S.index < S.queue.length ? showComment() : endQuestions(); });
+  screen(
+    el("p", { class: "progress" }, `Step 2 of 3 · Comment ${S.index + 1} of ${S.queue.length}`),
+    el("div", { class: "card" },
+      el("div", { class: "comment" }, avatar(c.id, "?"), el("div", {}, el("div", { class: "who" }, "A commenter"), el("div", { class: "text" }, c.text))),
+      el("div", { class: "comment mine" }, avatar("you", "You"), el("div", {}, el("div", { class: "who" }, "You · just now"), el("div", { class: "text" }, text))),
+      el("p", { class: "note", style: "margin-top:14px" }, "Saved for the study. Nothing was posted online."),
+      el("div", { class: "row" }, next)
+    )
+  );
+}
+
+function endQuestions() {
+  const E = S.end;
+  const done = el("button", { class: "primary", type: "button", disabled: "" }, "Continue");
+  const check = () => (E.step_effect && E.comment_often && E.age) ? done.removeAttribute("disabled") : done.setAttribute("disabled", "");
+  const country = el("input", { type: "text", id: "country", maxlength: "60", autocomplete: "off" });
+  const age = el("select", { id: "age-band" }, ...["", "18–24", "25–34", "35–44", "45–54", "55–64", "65+", "Prefer not to say"].map(v => el("option", { value: v }, v || "Choose…")));
+  age.addEventListener("change", () => { E.age = age.value; check(); });
+  done.addEventListener("click", () => { E.country = country.value.trim(); debrief(); });
+  screen(
+    el("p", { class: "progress" }, "Step 3 of 3"),
+    el("h1", {}, "A few last questions"),
+    el("div", { class: "card" },
+      el("label", {}, "Before each reply was posted, a short message appeared. Did it change anything about what you wrote?"),
+      choiceGroup([["changed", "Yes, I changed my reply"], ["thought", "It made me think, but I didn't change it"], ["no", "No"], ["not_noticed", "I didn't really notice it"]], v => { E.step_effect = v; check(); }),
+      el("label", {}, "How often do you write comments online (YouTube, Reddit, news sites, social media)?"),
+      choiceGroup([["never", "Never"], ["rarely", "A few times a year"], ["monthly", "About monthly"], ["weekly", "About weekly"], ["daily", "Daily"]], v => { E.comment_often = v; check(); }),
+      el("label", { for: "age-band" }, "Your age"), age,
+      el("label", { for: "country" }, "Country you live in (optional)"), country,
+      el("div", { class: "row" }, done)
+    )
+  );
+}
+
+function debrief() {
+  const E = S.end;
+  const fin = el("button", { class: "primary", type: "button", disabled: "" }, "Finish");
+  const ta = el("textarea", { id: "thoughts", placeholder: "Optional", maxlength: "1000" });
+  fin.addEventListener("click", () => {
+    E.thoughts = ta.value.trim();
+    send("end", { topic: S.topic, side: S.side, strength: S.strength, n_replies: S.replies.length, ...E, started: S.started });
+    thanks();
+  });
+  const versionText = S.condition === "prompt"
+    ? "You saw the reminder version: before posting, you were shown the other person's point and asked whether your reply answered it."
+    : "You saw the comparison version: before posting, you were only asked to confirm. Others saw a reminder that showed the other person's point and asked whether their reply answered it.";
+  screen(
+    el("h1", {}, "What this study is about"),
+    el("div", { class: "card" },
+      el("p", {}, "Online, people often insult the other side as a group instead of answering the person they are replying to. This study tests a simple design idea: a short reminder before posting that shows the other person's point and asks whether your reply answers it."),
+      el("p", {}, versionText),
+      el("p", {}, "Half of the participants get each version, chosen at random, so the two groups can be compared. The comments you read were real, but they were written by strangers, not aimed at you personally.")
+    ),
+    el("div", { class: "card" },
+      el("label", {}, "Now that you know: would you want a reminder like this on a real comment section?"),
+      scale(n => { E.want_feature = n; fin.removeAttribute("disabled"); }, "Not at all", "Very much"),
+      el("label", { for: "thoughts" }, "Anything you'd like to add about the reminder or the study?"), ta,
+      el("div", { class: "row" }, fin)
+    )
+  );
+}
+
+function thanks() {
+  screen(
+    el("h1", {}, "Thank you!"),
+    el("div", { class: "card" },
+      el("p", {}, "Your answers are saved. You can close this page now."),
+      el("p", { class: "muted small" }, "Please don't tell others which version you saw before they take part.")
+    )
+  );
+}
+
+consent();
+</script>
+</body>
+</html>

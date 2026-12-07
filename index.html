@@ -37,6 +37,8 @@ button:disabled{opacity:.45;cursor:not-allowed}
 label{display:block;font-weight:600;margin:16px 0 8px}
 select,input[type=text],textarea{width:100%;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
 textarea{min-height:110px;resize:vertical}
+.context{font-size:.9rem;font-weight:600;padding:0 0 12px;margin:0 0 14px;border-bottom:1px solid var(--line)}
+.context .muted{font-weight:400}
 .video{aspect-ratio:16/9;min-height:120px;border-radius:10px;background:linear-gradient(135deg,#2b2b30,#45454c);display:flex;align-items:flex-end;padding:14px;color:#fff;margin:0 0 14px}
 .video span{background:rgba(0,0,0,.45);padding:4px 10px;border-radius:6px;font-size:.9rem}
 .comment{display:flex;gap:12px}
@@ -71,7 +73,7 @@ textarea{min-height:110px;resize:vertical}
 // Paste the Google Apps Script web app URL between the quotes (see SETUP.md).
 const ENDPOINT = "https://script.google.com/macros/s/AKfycbxo04-0rUsowD4fXizVUzkS7gfX51qajYH4q-826NOr_3EsYwhgyAWEhbgGElBi3GAU/exec";
 const COMMENTS_PER_PERSON = 3;
-const STUDY_VERSION = "2026-12-07b";
+const STUDY_VERSION = "2026-12-07c";
 
 /* ============ COMMENTS ============
    Real YouTube comments (anonymised). "point" is a short, neutral summary
@@ -340,7 +342,7 @@ function showComment() {
   screen(
     el("p", { class: "progress" }, `Step 2 of 3 · Comment ${S.index + 1} of ${S.queue.length}`),
     el("div", { class: "card" },
-      el("div", { class: "video" }, el("span", {}, t.video)),
+      el("div", { class: "context" }, "Comment under " + t.video.charAt(0).toLowerCase() + t.video.slice(1), el("span", { class: "muted" }, " · no video to watch, just read the comment")),
       el("div", { class: "comment" },
         avatar(c.id, "?"),
         el("div", {}, el("div", { class: "who" }, "A commenter"), el("div", { class: "text" }, c.text))

@@ -73,7 +73,7 @@ textarea{min-height:110px;resize:vertical}
 // Paste the Google Apps Script web app URL between the quotes (see SETUP.md).
 const ENDPOINT = "https://script.google.com/macros/s/AKfycbxo04-0rUsowD4fXizVUzkS7gfX51qajYH4q-826NOr_3EsYwhgyAWEhbgGElBi3GAU/exec";
 const COMMENTS_PER_PERSON = 3;
-const STUDY_VERSION = "2026-12-07c";
+const STUDY_VERSION = "2026-12-11-closed";
 
 /* ============ COMMENTS ============
    Real YouTube comments (anonymised). "point" is a short, neutral summary
@@ -452,7 +452,17 @@ function thanks() {
   );
 }
 
-consent();
+// Study closed 11 Dec 2026. The study code above is kept for the record but no longer runs.
+function closed() {
+  screen(
+    el("h1", {}, "This study is now closed"),
+    el("div", { class: "card" },
+      el("p", {}, "Thank you for your interest. We have all the answers we need, so no new answers are being collected."),
+      el("p", { class: "muted small" }, "If someone sent you this link, thank them from us.")
+    )
+  );
+}
+closed();
 </script>
 </body>
 </html>

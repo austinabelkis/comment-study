@@ -73,7 +73,7 @@ textarea{min-height:110px;resize:vertical}
 // Paste the Google Apps Script web app URL between the quotes (see SETUP.md).
 const ENDPOINT = "https://script.google.com/macros/s/AKfycbxo04-0rUsowD4fXizVUzkS7gfX51qajYH4q-826NOr_3EsYwhgyAWEhbgGElBi3GAU/exec";
 const COMMENTS_PER_PERSON = 3;
-const STUDY_VERSION = "2026-12-11-closed";
+const STUDY_VERSION = "2026-12-11-closed-demo";
 
 /* ============ COMMENTS ============
    Real YouTube comments (anonymised). "point" is a short, neutral summary
@@ -462,7 +462,8 @@ function closed() {
     )
   );
 }
-closed();
+// Demo mode (?test=1) still runs the study page, but nothing is sent or saved.
+TEST ? consent() : closed();
 </script>
 </body>
 </html>
